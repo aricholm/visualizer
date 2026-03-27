@@ -4,40 +4,23 @@
 #include <memory>
 #include <stdexcept>
 #include <format>
+#include <filesystem>
 
 #include <glad/gl.h>
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
-// Shader sources
-constexpr std::string_view vertexShaderSource = R"(
-    #version 460 core
-    layout (location = 0) in vec3 aPos;
-    layout (location = 1) in vec3 aColor;
-
-    out vec3 ourColor;
-
-    void main() {
-        gl_Position = vec4(aPos, 1.0);
-        ourColor = aColor;
-    }
-)";
-
-constexpr std::string_view fragmentShaderSource = R"(
-    #version 460 core
-    out vec4 FragColor;
-
-    in vec3 ourColor;
-
-    void main() {
-        FragColor = vec4(ourColor, 1.0);
-    }
-)";
-
-struct Vertex {
-    float x, y, z;
-    float r, g, b;
-};
+// New includes
+#include "Quad.hpp"
+#include "Pipeline.hpp"
+#include "StaticColorSource.hpp"
+#include "ImageSource.hpp"
+#include "GeneratedSource.hpp"
+#include "ColorModifier.hpp"
+#include "PositionModifier.hpp"
+#include "ScaleModifier.hpp"
+#include "PlaneProjector.hpp"
+#include "CubeProjector.hpp"
 
 class GlfwRaii {
 public:
@@ -52,38 +35,6 @@ public:
     GlfwRaii(const GlfwRaii&) = delete;
     GlfwRaii& operator=(const GlfwRaii&) = delete;
 };
-
-GLuint create_shader(GLenum type, std::string_view source) {
-    GLuint shader = glCreateShader(type);
-    const char* src_ptr = source.data();
-    glShaderSource(shader, 1, &src_ptr, nullptr);
-    glCompileShader(shader);
-
-    GLint success;
-    glGetShaderiv(shader, GL_COMPILE_STATUS, &success);
-    if (!success) {
-        char infoLog[512];
-        glGetShaderInfoLog(shader, 512, nullptr, infoLog);
-        throw std::runtime_error(std::format("Shader compilation failed: {}", infoLog));
-    }
-    return shader;
-}
-
-GLuint create_shader_program(GLuint vertex, GLuint fragment) {
-    GLuint program = glCreateProgram();
-    glAttachShader(program, vertex);
-    glAttachShader(program, fragment);
-    glLinkProgram(program);
-
-    GLint success;
-    glGetProgramiv(program, GL_LINK_STATUS, &success);
-    if (!success) {
-        char infoLog[512];
-        glGetProgramInfoLog(program, 512, nullptr, infoLog);
-        throw std::runtime_error(std::format("Shader program linking failed: {}", infoLog));
-    }
-    return program;
-}
 
 void error_callback(int error, const char* description) {
     std::cerr << std::format("Error: {}", description) << std::endl;
@@ -121,49 +72,26 @@ int main() {
             throw std::runtime_error("Failed to initialize GLAD");
         }
 
+        std::filesystem::current_path(std::filesystem::current_path().parent_path());
+
         std::cout << "OpenGL Version: " << glGetString(GL_VERSION) << std::endl;
 
-        GLuint vertexShader = create_shader(GL_VERTEX_SHADER, vertexShaderSource);
-        GLuint fragmentShader = create_shader(GL_FRAGMENT_SHADER, fragmentShaderSource);
-        GLuint shaderProgram = create_shader_program(vertexShader, fragmentShader);
-
-        glDeleteShader(vertexShader);
-        glDeleteShader(fragmentShader);
-
-        std::vector<Vertex> vertices = {
-            {-0.5f, -0.5f, 0.0f, 0.0f, 1.0f, 0.0f},
-            {0.5f, -0.5f, 0.0f, 0.0f, 1.0f, 0.0f},
-            {0.0f,  0.5f, 0.0f, 0.0f, 1.0f, 0.0f}
-        };
-
-        GLuint VAO, VBO;
-        glGenVertexArrays(1, &VAO);
-        glGenBuffers(1, &VBO);
-
-        glBindVertexArray(VAO);
-        glBindBuffer(GL_ARRAY_BUFFER, VBO);
-        glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(Vertex), vertices.data(), GL_STATIC_DRAW);
-
-        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, x));
-        glEnableVertexAttribArray(0);
-        glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, r));
-        glEnableVertexAttribArray(1);
+        Quad quad;
+        Pipeline pipeline;
+        pipeline.setSource(std::make_unique<GeneratedSource>());
+        pipeline.addModifier(std::make_unique<ColorModifier>(0.5f, 1.0f, 0.5f));
+        pipeline.addModifier(std::make_unique<PositionModifier>(0.1f, 0.0f));
+        pipeline.addModifier(std::make_unique<ScaleModifier>(1.0f, 1.0f));
+        pipeline.setProjector(std::make_unique<CubeProjector>(1.0f));
 
         while (!glfwWindowShouldClose(window.get())) {
             glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
-            glClear(GL_COLOR_BUFFER_BIT);
-
-            glUseProgram(shaderProgram);
-            glBindVertexArray(VAO);
-            glDrawArrays(GL_TRIANGLES, 0, 3);
-
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            pipeline.setAmplitude(0.1f);  // Test value
+            pipeline.render(quad, 0.016f);
             glfwSwapBuffers(window.get());
             glfwPollEvents();
         }
-
-        glDeleteVertexArrays(1, &VAO);
-        glDeleteBuffers(1, &VBO);
-        glDeleteProgram(shaderProgram);
 
     } catch (const std::runtime_error& e) {
         std::cerr << e.what() << std::endl;

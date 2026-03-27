@@ -9,6 +9,19 @@ add_executable(visualizer)
 # Project structure
 target_sources(visualizer PRIVATE
     src/main.cpp
+    src/Shader.cpp
+    src/Texture.cpp
+    src/StaticColorSource.cpp
+    src/ImageSource.cpp
+    src/GeneratedSource.cpp
+    src/ColorModifier.cpp
+    src/PositionModifier.cpp
+    src/ScaleModifier.cpp
+    src/PlaneProjector.cpp
+    src/CubeProjector.cpp
+    src/Pipeline.cpp
+    src/Quad.cpp
+    src/Framebuffer.cpp
 )
 
 # Include directories for our project
@@ -60,6 +73,15 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(glm)
 target_include_directories(visualizer PRIVATE ${glm_SOURCE_DIR})
+
+
+# stb_image
+FetchContent_Declare(
+    stb
+    GIT_REPOSITORY https://github.com/nothings/stb.git
+)
+FetchContent_MakeAvailable(stb)
+target_include_directories(visualizer PRIVATE ${stb_SOURCE_DIR})
 
 
 # Miniaudio (using direct download to avoid git issues)
